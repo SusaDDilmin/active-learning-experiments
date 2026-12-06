@@ -82,6 +82,12 @@ class QueryContext:
             self._cache["lab_emb"] = self.model.embed(self.labelled_idx)
         return self._cache["lab_emb"]
 
+    def labelled_probs(self):
+        """P(vulnerable) of the labelled functions, in the same order as labelled_idx."""
+        if "lab_probs" not in self._cache:
+            self._cache["lab_probs"] = self.model.predict_proba(self.labelled_idx)
+        return self._cache["lab_probs"]
+
     def pool_probs_mc(self, n_samples):
         """MC Dropout probabilities of the pool functions, shape (n_samples, len(pool_idx))."""
         key = ("mc", n_samples)

@@ -21,7 +21,7 @@ dataset = "reveal"
 model = "vul_gnn"
 
 # Query strategies to run. Each one is run for every seed.
-# Allowed now: "random", "entropy", "margin", "core_set", "bald"
+# Allowed now: "random", "entropy", "margin", "core_set", "bald", "badge"
 # (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
 strategies = ["random", "entropy", "margin"]
 
@@ -122,6 +122,15 @@ dropout = 0.2
 # true  = first scale each of the 400 numbers to mean 0 and spread 1, so that every number
 #         counts equally. Try this later if Core-Set picks strange functions.
 normalise = false
+
+# ---------------------------------------------------------------------------
+# [badge] Settings for the BADGE strategy
+# ---------------------------------------------------------------------------
+[badge]
+# false = the original BADGE: the distances are measured only to the functions chosen in this round.
+# true  = the labelled functions also count as centres from the start, so the strategy avoids
+#         functions that look like an already-labelled one (this works more like Core-Set).
+include_labelled = false
 
 # ---------------------------------------------------------------------------
 # [bald] Settings for the BALD strategy

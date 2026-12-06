@@ -1,14 +1,22 @@
-"""Graph test: build graphs with Joern for a sample of C functions and measure what happens.
+"""Build graphs with Joern for a folder of C functions and measure what happens.
 
-Steps
-  1. joern-parse on the sample folder  -> one CPG file
-  2. our Joern script (graph-for-funcs.sc) -> one JSON file with all functions
+Used for the 300-function test and for the full ReVeal build.
+
+Steps, for each batch of functions
+  1. joern-parse on the batch folder   -> one CPG file
+  2. our Joern script (graph-for-funcs.sc) -> one JSON file for the batch
   3. read the JSON with the Vul-LMGNN Python parser and measure each function
 
 Outputs (small files, can go to git):
   <results-dir>/per_function.csv
   <results-dir>/summary.md
-Large files stay in <work-dir> (not in git).
+Large files stay in <work-dir> (not in git): one folder per batch with graphs.json and the logs.
+The temporary files of a batch (copy of the C files, CPG file, Joern workspace) are deleted after
+the batch, unless --keep-cpg is given.
+
+--batch-size 0 means one batch with all functions. A large run needs batches: Joern and the JSON
+text must fit in memory (the Vul-LMGNN authors also used batches of 500).
+--resume skips the Joern steps of a batch whose graphs.json already exists.
 
 Every Joern call has a time limit, because Joern does not always exit after an error.
 Standard library only.
@@ -19,6 +27,7 @@ import csv
 import importlib.util
 import json
 import resource
+import shutil
 import statistics
 import subprocess
 import sys
@@ -75,68 +84,8 @@ def file_index(name: str):
         return None
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--sample-dir", type=Path, required=True, help="folder with <n>.c files and index.csv")
-    ap.add_argument("--work-dir", type=Path, required=True, help="for the CPG file, JSON file and logs (not in git)")
-    ap.add_argument("--results-dir", type=Path, required=True, help="for per_function.csv and summary.md")
-    ap.add_argument("--joern-home", type=Path, required=True, help="folder with the joern and joern-parse programs")
-    ap.add_argument("--vul-dir", type=Path, required=True, help="the copy of Vul-LMGNN in this repository")
-    ap.add_argument("--parse-timeout", type=int, default=600)
-    ap.add_argument("--script-timeout", type=int, default=1800)
-    ap.add_argument(
-        "--max-nodes",
-        type=int,
-        default=500,
-        help="graphs with more nodes (nodes that have code and a line number) are excluded, as in the paper",
-    )
-    args = ap.parse_args()
-
-    # Joern is started from the work folder, so every path must be absolute.
-    for name in ("sample_dir", "work_dir", "results_dir", "joern_home", "vul_dir"):
-        setattr(args, name, getattr(args, name).resolve())
-
-    args.work_dir.mkdir(parents=True, exist_ok=True)
-    args.results_dir.mkdir(parents=True, exist_ok=True)
-    cpg_file = args.work_dir / "cpg.bin"
-    json_file = args.work_dir / "graphs.json"
-    for p in (cpg_file, json_file):
-        if p.exists():
-            p.unlink()
-
-    index = list(csv.DictReader(open(args.sample_dir / "index.csv", encoding="utf-8")))
-    n_total = len(index)
-
-    # Step 1
-    st1, t1 = run(
-        [str(args.joern_home / "joern-parse"), str(args.sample_dir), "--output", str(cpg_file)],
-        args.parse_timeout,
-        args.work_dir / "joern_parse.log",
-    )
-    mem1 = peak_child_mb()
-    print(f"step 1 joern-parse: {st1}, {t1:.1f} s, peak {mem1:.0f} MB")
-
-    # Step 2
-    st2, t2 = "skipped", 0.0
-    if st1 == "ok" and cpg_file.exists():
-        st2, t2 = run(
-            [
-                str(args.joern_home / "joern"),
-                "--script",
-                str(args.vul_dir / "joern" / "graph-for-funcs.sc"),
-                "--param",
-                f"cpgFile={cpg_file}",
-                "--param",
-                f"outFile={json_file}",
-            ],
-            args.script_timeout,
-            args.work_dir / "joern_script.log",
-            cwd=args.work_dir,
-        )
-    mem2 = peak_child_mb()
-    print(f"step 2 graph script: {st2}, {t2:.1f} s, peak {mem2:.0f} MB")
-
-    # Step 3
+def analyse_batch(json_file: Path, batch_index, parser, max_nodes):
+    """Measure every function of one batch. Returns a list of row dicts."""
     functions_by_idx = {}
     if json_file.exists():
         data = json.loads(json_file.read_text(encoding="utf-8"))
@@ -144,12 +93,10 @@ def main():
             idx = file_index(fn.get("file"))
             if idx is not None:
                 functions_by_idx.setdefault(idx, []).append(fn)
-
-    parser = load_vul_parser(args.vul_dir)
-    Function = parser.Function
+        del data
 
     rows = []
-    for rec in index:
+    for rec in batch_index:
         idx = int(rec["idx"])
         fns = functions_by_idx.get(idx, [])
         row = {
@@ -166,7 +113,7 @@ def main():
         }
         if fns:
             main_fn = max(fns, key=lambda f: len(f["AST"]))  # the biggest method of the file
-            nodes = Function(main_fn).get_nodes()
+            nodes = parser.Function(main_fn).get_nodes()
             kept = parser.filter_nodes(nodes)
             ids = set(kept)
             edges = 0
@@ -180,8 +127,115 @@ def main():
                         edges += 1
             row.update(ast_nodes=len(main_fn["AST"]), kept_nodes=len(kept), edges=edges)
             row["status"] = "ok" if kept else "no_graph"
-            row["usable"] = int(row["status"] == "ok" and row["kept_nodes"] <= args.max_nodes)
+            row["usable"] = int(row["status"] == "ok" and row["kept_nodes"] <= max_nodes)
         rows.append(row)
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--sample-dir", type=Path, required=True, help="folder with <n>.c files and index.csv")
+    ap.add_argument("--work-dir", type=Path, required=True, help="graphs.json and logs per batch (not in git)")
+    ap.add_argument("--results-dir", type=Path, required=True, help="for per_function.csv and summary.md")
+    ap.add_argument("--joern-home", type=Path, required=True, help="folder with the joern and joern-parse programs")
+    ap.add_argument("--vul-dir", type=Path, required=True, help="the copy of Vul-LMGNN in this repository")
+    ap.add_argument("--batch-size", type=int, default=0, help="functions per Joern run; 0 = all in one run")
+    ap.add_argument("--parse-timeout", type=int, default=600, help="seconds, per batch")
+    ap.add_argument("--script-timeout", type=int, default=1800, help="seconds, per batch")
+    ap.add_argument(
+        "--max-nodes",
+        type=int,
+        default=500,
+        help="graphs with more nodes (nodes that have code and a line number) are excluded, as in the paper",
+    )
+    ap.add_argument("--keep-cpg", action="store_true", help="keep the CPG file of each batch")
+    ap.add_argument("--resume", action="store_true", help="skip the Joern steps of a batch that already has graphs.json")
+    args = ap.parse_args()
+
+    # Joern is started from the batch folder, so every path must be absolute.
+    for name in ("sample_dir", "work_dir", "results_dir", "joern_home", "vul_dir"):
+        setattr(args, name, getattr(args, name).resolve())
+
+    args.work_dir.mkdir(parents=True, exist_ok=True)
+    args.results_dir.mkdir(parents=True, exist_ok=True)
+
+    index = list(csv.DictReader(open(args.sample_dir / "index.csv", encoding="utf-8")))
+    n_total = len(index)
+    size = args.batch_size if args.batch_size > 0 else n_total
+    batches = [index[i : i + size] for i in range(0, n_total, size)]
+
+    parser = load_vul_parser(args.vul_dir)
+    rows = []
+    batch_info = []  # (k, n, status1, t1, status2, t2)
+    wall_start = time.time()
+
+    for k, batch in enumerate(batches):
+        bdir = args.work_dir / f"batch_{k:03d}"
+        bdir.mkdir(parents=True, exist_ok=True)
+        cpg_file = bdir / "cpg.bin"
+        json_file = bdir / "graphs.json"
+        src = bdir / "src"
+
+        if args.resume and json_file.exists():
+            st1, t1, st2, t2 = "resumed", 0.0, "resumed", 0.0
+        else:
+            for p in (cpg_file, json_file):
+                if p.exists():
+                    p.unlink()
+            if src.exists():
+                shutil.rmtree(src)
+            src.mkdir()
+            for rec in batch:
+                shutil.copyfile(args.sample_dir / f"{rec['idx']}.c", src / f"{rec['idx']}.c")
+
+            st1, t1 = run(
+                [str(args.joern_home / "joern-parse"), str(src), "--output", str(cpg_file)],
+                args.parse_timeout,
+                bdir / "joern_parse.log",
+            )
+            st2, t2 = "skipped", 0.0
+            if st1 == "ok" and cpg_file.exists():
+                st2, t2 = run(
+                    [
+                        str(args.joern_home / "joern"),
+                        "--script",
+                        str(args.vul_dir / "joern" / "graph-for-funcs.sc"),
+                        "--param",
+                        f"cpgFile={cpg_file}",
+                        "--param",
+                        f"outFile={json_file}",
+                    ],
+                    args.script_timeout,
+                    bdir / "joern_script.log",
+                    cwd=bdir,
+                )
+
+        batch_rows = analyse_batch(json_file, batch, parser, args.max_nodes)
+        rows.extend(batch_rows)
+        batch_info.append((k, len(batch), st1, t1, st2, t2))
+
+        # Remove the temporary files of the batch.
+        if src.exists():
+            shutil.rmtree(src)
+        ws = bdir / "workspace"
+        if ws.exists():
+            shutil.rmtree(ws)
+        if not args.keep_cpg and cpg_file.exists():
+            cpg_file.unlink()
+
+        n_ok = sum(1 for r in batch_rows if r["status"] == "ok")
+        n_use = sum(r["usable"] for r in batch_rows)
+        print(
+            f"batch {k + 1}/{len(batches)}: {len(batch)} functions, parse {st1} {t1:.0f} s, "
+            f"script {st2} {t2:.0f} s, graphs {n_ok}, usable {n_use}, "
+            f"peak {peak_child_mb():.0f} MB, elapsed {(time.time() - wall_start) / 60:.1f} min",
+            flush=True,
+        )
+
+    mem = peak_child_mb()
+    t_parse = sum(b[3] for b in batch_info)
+    t_script = sum(b[5] for b in batch_info)
+    all_steps_ok = all(b[2] in ("ok", "resumed") and b[4] in ("ok", "resumed") for b in batch_info)
 
     with open(args.results_dir / "per_function.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -192,23 +246,24 @@ def main():
     failed = [r for r in rows if r["status"] != "ok"]
     multi = [r for r in rows if r["n_methods"] > 1]
     kept_counts = [r["kept_nodes"] for r in ok]
-    over500 = [r for r in ok if r["kept_nodes"] > args.max_nodes]
+    over = [r for r in ok if r["kept_nodes"] > args.max_nodes]
     usable = [r for r in rows if r["usable"]]
-    total_s = t1 + t2
+    total_s = t_parse + t_script
 
     def stats_for(label):
         sel = [r for r in ok if r["label"] == label]
-        k = [r["kept_nodes"] for r in sel]
-        return len(sel), (statistics.median(k) if k else None), (max(k) if k else None)
+        k_ = [r["kept_nodes"] for r in sel]
+        return len(sel), (statistics.median(k_) if k_ else None), (max(k_) if k_ else None)
 
     lines = []
-    lines.append("# ReVeal graph test: summary\n")
+    lines.append("# ReVeal graph build: summary\n")
     lines.append("Made by `datasets/reveal/graph_test.py`. Joern with our rewritten `graph-for-funcs.sc`.\n")
-    if st1 != "ok" or st2 != "ok":
-        lines.append(f"> **THE TEST DID NOT COMPLETE** (step 1: {st1}; step 2: {st2}). The numbers below are not valid results.")
-        lines.append("> Read the logs in the work folder (`joern_parse.log`, `joern_script.log`).\n")
+    if not all_steps_ok:
+        bad = [b for b in batch_info if not (b[2] in ("ok", "resumed") and b[4] in ("ok", "resumed"))]
+        lines.append(f"> **{len(bad)} OF {len(batch_info)} BATCHES DID NOT COMPLETE.** Their functions count as having no graph.")
+        lines.append("> Read the logs in the work folder (`joern_parse.log`, `joern_script.log` in each batch folder).\n")
     lines.append("## Result\n")
-    lines.append(f"- Functions in the sample: **{n_total}**")
+    lines.append(f"- Functions: **{n_total}**")
     lines.append(f"- Graphs built: **{len(ok)}** ({100 * len(ok) / n_total:.1f}%)")
     lines.append(f"- No graph (missing or empty): **{len(failed)}** ({100 * len(failed) / n_total:.1f}%)")
     lines.append(f"- Files where Joern found more than one method: {len(multi)} (the biggest method is used)")
@@ -219,15 +274,23 @@ def main():
     )
     lines.append("")
     lines.append("## Time and memory\n")
-    lines.append("| Step | Status | Seconds | Peak memory (MB, cumulative max) |")
-    lines.append("|---|---|---|---|")
-    lines.append(f"| 1. joern-parse | {st1} | {t1:.1f} | {mem1:.0f} |")
-    lines.append(f"| 2. graph script | {st2} | {t2:.1f} | {mem2:.0f} |")
-    lines.append(f"| Total | | {total_s:.1f} | |")
-    lines.append(f"\n- Time per function (includes Joern start-up, so this is a rough upper bound): **{total_s / n_total:.2f} s**")
-    for n_all in (22734, 18169):
-        lines.append(f"- Rough estimate for {n_all} functions: **{total_s / n_total * n_all / 60:.0f} min**")
+    lines.append("| Step | Seconds |")
+    lines.append("|---|---|")
+    lines.append(f"| joern-parse (all batches) | {t_parse:.0f} |")
+    lines.append(f"| graph script (all batches) | {t_script:.0f} |")
+    lines.append(f"| Total of the Joern steps | {total_s:.0f} ({total_s / 60:.1f} min) |")
+    lines.append(f"\n- Batches: {len(batches)} of up to {size} functions")
+    lines.append(f"- Peak memory of one Joern process (largest over all runs): **{mem:.0f} MB**")
+    lines.append(f"- Time per function: **{total_s / n_total:.3f} s**")
+    if n_total < 2000:
+        lines.append("  (includes Joern start-up, so it is a rough upper bound for a small run)")
     lines.append("")
+    if len(batches) > 1:
+        lines.append("| Batch | Functions | joern-parse | s | graph script | s |")
+        lines.append("|---|---|---|---|---|---|")
+        for k, n, s1, a, s2, b in batch_info:
+            lines.append(f"| {k} | {n} | {s1} | {a:.0f} | {s2} | {b:.0f} |")
+        lines.append("")
     lines.append("## Graph size (nodes that have code and a line number)\n")
     if kept_counts:
         lines.append("| Measure | Value |")
@@ -235,25 +298,35 @@ def main():
         lines.append(f"| Median | {statistics.median(kept_counts):.0f} |")
         lines.append(f"| 90th percentile | {percentile(kept_counts, 90)} |")
         lines.append(f"| Largest | {max(kept_counts)} |")
-        lines.append(f"| More than {args.max_nodes} nodes (excluded) | {len(over500)} ({100 * len(over500) / len(ok):.1f}% of the graphs) |")
+        lines.append(f"| More than {args.max_nodes} nodes (excluded) | {len(over)} ({100 * len(over) / len(ok):.1f}% of the graphs) |")
         lines.append(f"| Median edges per graph | {statistics.median([r['edges'] for r in ok]):.0f} |")
         lines.append("")
-        lines.append("| Label | Graphs | Median nodes | Largest |")
-        lines.append("|---|---|---|---|")
+        lines.append("| Label | Functions | Graphs built | Usable | Excluded as too big | Median nodes | Largest |")
+        lines.append("|---|---|---|---|---|---|---|")
         for label, name in (("1", "vulnerable"), ("0", "clean")):
+            n_all = sum(1 for r in rows if r["label"] == label)
             n_l, med, mx = stats_for(label)
-            lines.append(f"| {name} | {n_l} | {med} | {mx} |")
+            n_use = sum(1 for r in usable if r["label"] == label)
+            n_big = sum(1 for r in over if r["label"] == label)
+            lines.append(f"| {name} | {n_all} | {n_l} | {n_use} | {n_big} | {med} | {mx} |")
+        lines.append("")
+        lines.append("| Project | Functions | Graphs built | Usable |")
+        lines.append("|---|---|---|---|")
+        for proj in sorted({r["project"] for r in rows}):
+            lines.append(
+                f"| {proj} | {sum(1 for r in rows if r['project'] == proj)} | "
+                f"{sum(1 for r in ok if r['project'] == proj)} | {sum(1 for r in usable if r['project'] == proj)} |"
+            )
     else:
         lines.append("No graphs were built.")
     lines.append("")
     if failed:
         lines.append("## Functions without a graph\n")
+        lines.append(f"{len(failed)} in total; the full list is in `per_function.csv` (status `no_graph`). First 30:\n")
         lines.append("| idx | label | chars | methods found |")
         lines.append("|---|---|---|---|")
         for r in failed[:30]:
             lines.append(f"| {r['idx']} | {r['label']} | {r['chars']} | {r['n_methods']} |")
-        if len(failed) > 30:
-            lines.append(f"\n(first 30 of {len(failed)})")
         lines.append("")
     (args.results_dir / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))

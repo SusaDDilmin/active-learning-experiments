@@ -21,7 +21,7 @@ dataset = "reveal"
 model = "vul_gnn"
 
 # Query strategies to run. Each one is run for every seed.
-# Allowed now: "random", "entropy", "margin", "core_set"
+# Allowed now: "random", "entropy", "margin", "core_set", "bald"
 # (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
 strategies = ["random", "entropy", "margin"]
 
@@ -124,10 +124,11 @@ dropout = 0.2
 normalise = false
 
 # ---------------------------------------------------------------------------
-# [bald] Settings for the BALD strategy (not built yet)
+# [bald] Settings for the BALD strategy
 # ---------------------------------------------------------------------------
 [bald]
-# Predictions per function with dropout switched on.
+# Predictions per function with dropout switched on (MC Dropout). More = less noisy but slower.
+# Our dropout is only before the output layer, so these predictions are cheap.
 mc_samples = 10
 
 # ---------------------------------------------------------------------------

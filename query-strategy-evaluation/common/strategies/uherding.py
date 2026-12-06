@@ -8,7 +8,10 @@ How it works (see plans/.../notes/Query_Strategies_Explained.md, part "Uncertain
      with p = sigmoid(logit / tau).
   3. Similarity  k(a, b) = exp(-distance(g(a), g(b))^2 / sigma^2), where g is the FIXED vector of a
      function (the mean of its CodeBERT node vectors) and
-     sigma = the smallest NON-ZERO distance between two labelled functions.
+     sigma = the q-th percentile of the nearest-neighbour distances among the labelled functions
+     (exact copies ignored). q = [uherding] sigma_percentile, default 10. q = 0 is the paper's rule
+     (the smallest non-zero distance). Changed on 2026-12-07: with q = 0 one near-copy pair made sigma
+     about 0.001 on ReVeal, the kernel was the identity matrix and the strategy became pure uncertainty sampling.
      k_n = the highest similarity between pool function n and any labelled function.
   4. gain(x) = (1 / N) * sum over all pool functions n (including x itself) of  U(n) * max(k(n, x) - k_n, 0).
   5. Choose the x with the highest gain. Update k_n = max(k_n, k(n, x)). Repeat until k functions are chosen.
@@ -17,7 +20,7 @@ Step 5 uses "lazy greedy". The gain of a candidate can only fall when more funct
 (the gain is a facility-location function), so an old gain is an upper bound. The result is the same
 as recomputing every gain after every pick, but much faster.
 
-Settings in the config, section [uherding]: tau_candidates, ece_bins, normalise.
+Settings in the config, section [uherding]: tau_candidates, ece_bins, normalise, sigma_percentile.
 The strategy writes tau, ece, sigma and the mean similarity of every round into the result file.
 """
 
@@ -115,6 +118,23 @@ def smallest_nonzero_distance(g):
     return best
 
 
+def sigma_from_percentile(g, q):
+    """sigma = the q-th percentile (0 to 100) of the nearest-neighbour distances among the vectors of g.
+    Each vector has one nearest neighbour (another, different vector; exact copies are ignored).
+    q = 0 gives the smallest non-zero distance (the paper's rule). None if there are fewer than 2 different vectors."""
+    if q <= 0:
+        return smallest_nonzero_distance(g)
+    u = np.unique(np.asarray(g, dtype=np.float64), axis=0)  # removes exact copies
+    if len(u) < 2:
+        return None
+    sq = (u ** 2).sum(1)
+    d2 = np.maximum(sq[:, None] + sq[None, :] - 2.0 * (u @ u.T), 0.0)
+    np.fill_diagonal(d2, np.inf)
+    nearest = np.sqrt(d2.min(1))
+    sigma = float(np.percentile(nearest, q))
+    return sigma if sigma > 0 else smallest_nonzero_distance(u)
+
+
 def similarity_matrix(g, sigma, block=1024):
     """K[i, j] = exp(-distance(g_i, g_j)^2 / sigma^2) for all pairs of g. float32, shape (n, n)."""
     g = np.asarray(g, dtype=np.float32)
@@ -185,7 +205,7 @@ class UncertaintyHerding(Strategy):
         u = uncertainty(ctx.pool_logits(), tau)
 
         g_pool, g_labelled = prepare_vectors(ctx.pool_features(), ctx.labelled_features(), c.normalise)
-        sigma = smallest_nonzero_distance(g_labelled)
+        sigma = sigma_from_percentile(g_labelled, c.sigma_percentile)
         if sigma is None:
             raise ValueError("Uncertainty Herding needs at least 2 different labelled vectors to set sigma")
         k = similarity_matrix(g_pool, sigma)

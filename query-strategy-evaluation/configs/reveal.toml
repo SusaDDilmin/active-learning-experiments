@@ -155,8 +155,11 @@ mc_samples = 10
 # Temperatures to try. In every round the strategy divides the model's logits by each of these
 # numbers, measures how well the confidence matches the accuracy on the validation set (the ECE),
 # and uses the temperature with the lowest ECE. 1.0 = no change. A number above 1 makes an
-# overconfident model less sure. Decided 2026-12-07.
-tau_candidates = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
+# overconfident model less sure, a number below 1 makes an underconfident model more sure.
+# Decided 2026-12-07. Changed 2026-12-07 (replaces [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]):
+# our GNN is underconfident, and the best tau was between 0.2 and 1.0 (never above 1.5),
+# so the list now goes below 0.5.
+tau_candidates = [0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
 
 # Number of equal-width bins (from 0.5 to 1.0) that the ECE uses. Decided 2026-12-07.
 ece_bins = 10
@@ -165,6 +168,18 @@ ece_bins = 10
 # true  = first scale every vector to length 1, so that only its direction counts.
 # Decided 2026-12-07: false. (The vector of a function is the mean of its CodeBERT node vectors.)
 normalise = false
+
+# How sigma (the width of the similarity k = exp(-distance^2 / sigma^2)) is set in every round.
+# Every labelled function has a nearest labelled neighbour (exact copies are ignored).
+# sigma = the q-th percentile of these nearest-neighbour distances. q is this number (0 to 100).
+# 0  = the smallest distance. This is the rule of the paper. On ReVeal it fails: a few near-copies
+#      make sigma about 0.001, then no two functions are similar and the strategy is plain
+#      uncertainty sampling.
+# 10 = decided 2026-12-07 (replaces 0). One near-copy pair cannot control sigma, and sigma still
+#      becomes smaller when there are more labelled functions (measured on random labelled sets:
+#      about 0.97 at 200 labelled functions and 0.32 at 4,200).
+# A larger number gives a wider kernel (more diversity, sigma shrinks slower).
+sigma_percentile = 10
 
 # ---------------------------------------------------------------------------
 # [metrics] How the test scores are made

@@ -16,7 +16,7 @@ from common.interfaces import QueryContext  # noqa: E402
 from common.registry import get_strategy  # noqa: E402
 from common.strategies.uherding import (  # noqa: E402
     all_gains, choose_tau, covered_by_labelled, expected_calibration_error, prepare_vectors, sigmoid,
-    similarity_matrix, smallest_nonzero_distance, uherding_select, uncertainty,
+    sigma_from_percentile, similarity_matrix, smallest_nonzero_distance, uherding_select, uncertainty,
 )
 
 
@@ -68,6 +68,23 @@ def test_sigma():
     g = np.array([[1000.0, 0.0], [1000.0, 1e-4], [0.0, 5.0]])
     assert abs(smallest_nonzero_distance(g) - 1e-4) < 1e-9
     print("ok  sigma = the smallest NON-ZERO distance (copies ignored, exact for very close vectors)")
+
+
+def test_sigma_percentile():
+    # Points on a line at 0, 1, 3, 6, 10 (plus an exact copy of 0): nearest-neighbour distances 1, 1, 2, 3, 4.
+    g = np.array([[0.0], [0.0], [1.0], [3.0], [6.0], [10.0]])
+    assert abs(sigma_from_percentile(g, 0) - 1.0) < 1e-12  # q = 0: the paper's rule
+    assert abs(sigma_from_percentile(g, 50) - 2.0) < 1e-12  # the median of 1, 1, 2, 3, 4
+    assert abs(sigma_from_percentile(g, 100) - 4.0) < 1e-12
+    assert abs(sigma_from_percentile(g, 25) - 1.0) < 1e-12
+    assert sigma_from_percentile(np.array([[1.0, 2.0], [1.0, 2.0]]), 10) is None
+    # One near-copy pair controls the minimum but not the 10th percentile.
+    rng = np.random.default_rng(4)
+    g = rng.normal(size=(200, 6))
+    g[1] = g[0] + 1e-4
+    assert sigma_from_percentile(g, 0) < 1e-3
+    assert sigma_from_percentile(g, 10) > 0.3
+    print("ok  sigma percentile: q = 0 is the minimum, q = 50 the median, one near-copy pair does not control q = 10")
 
 
 def test_vectors_and_similarity():
@@ -186,6 +203,7 @@ if __name__ == "__main__":
     test_choose_tau()
     test_uncertainty()
     test_sigma()
+    test_sigma_percentile()
     test_vectors_and_similarity()
     test_selection()
     test_strategy()

@@ -65,6 +65,8 @@ def check_config(cfg):
             raise ValueError("[uherding] ece_bins must be at least 1")
         if not isinstance(uh.normalise, bool):
             raise ValueError("[uherding] normalise must be true or false")
+        if not 0 <= uh.sigma_percentile <= 100:
+            raise ValueError("[uherding] sigma_percentile must be between 0 and 100")
     if not cfg.run.seeds:
         raise ValueError("[run] seeds must not be empty")
     if not cfg.run.strategies:

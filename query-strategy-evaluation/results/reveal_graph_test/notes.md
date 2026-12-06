@@ -17,7 +17,7 @@ The failures are not random. Joern's C parser does not know some macros and C++ 
 |---|---|---|
 | `_U_` (Wireshark macro for an unused parameter, as in `tvbuff_t * tvb _U_`) | 24 of 27 | All 24 sample functions that contain `_U_` failed. None of the 273 working functions has it. |
 | `TSRMLS_DC` (PHP macro) | 1 | |
-| C++ code in a `.c` file (references `&`, templates) | 2 | One of these also has `TSRMLS` or other C++ syntax; see the test below. |
+| C++ code in a `.c` file (references `&`, templates) | 2 | Sample numbers 150 and 204. |
 
 ## Test: remove the macros before parsing
 

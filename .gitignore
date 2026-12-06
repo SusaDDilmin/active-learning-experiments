@@ -1,0 +1,33 @@
+# Data, graphs, models and run outputs stay out of git.
+# They are large, and some datasets have their own licences.
+**/data/
+**/raw/
+**/graphs/
+**/outputs/
+**/runs/
+*.h5
+*.hdf5
+*.pt
+*.pth
+*.pkl
+*.bin
+*.zip
+*.tar
+*.gz
+
+# Results: the small summary tables are kept, the heavy files are not.
+**/results/*
+!**/results/.gitkeep
+!**/results/*.csv
+!**/results/*.md
+
+# Python and editors
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# Secrets
+.env

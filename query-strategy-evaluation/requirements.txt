@@ -1,0 +1,21 @@
+# Own environment for the C/C++ datasets (ReVeal, Draper VDISC) and the Vul-LMGNN spike.
+# Status: DRAFT for the Route A spike. Not tested yet. Versions are not pinned yet.
+#
+# Create it (on the server, inside query-strategy-evaluation/):
+#     python -m venv .venv
+#     source .venv/bin/activate
+#     pip install -r requirements.txt
+#
+# Install these two by hand first, to match the server's CUDA version:
+#     torch              (Vul-LMGNN used 2.2.0; the team's Kafka environment has 2.10.0)
+#     torch_geometric    (see https://pytorch-geometric.readthedocs.io/en/latest/notes/installation.html)
+#
+# Not included on purpose:
+#     Joern and Java     (system tools, not pip packages; cloned or installed into ~/FYP_PR_Risk/third_party/)
+#     transformers==3.3.1 (the Vul-LMGNN README pins this 2020 version; we use a current one instead)
+
+numpy
+pandas
+scikit-learn
+tqdm
+transformers

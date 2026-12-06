@@ -41,9 +41,10 @@ source query-strategy-evaluation/.venv/bin/activate
 
 The own environment is not created yet. `torch` and `torch_geometric` are installed by hand, to match the server's CUDA version (see `requirements.txt`).
 
-### Third-party code stays outside git
+### Third-party code
 
-Joern and the Vul-LMGNN code are cloned into a `third_party/` folder on the server, outside this repository. They are not copied here.
+- **Vul-LMGNN** is copied into `query-strategy-evaluation/third_party/vul-lmgnn/`, so that we edit it on the laptop like our own code. It is Apache-2.0 code from other authors. Read `UPSTREAM.md` in that folder: it lists the source, the copied commit and every file we changed.
+- **Joern** (1.7 GB) is not in git. It is installed in a `third_party/` folder on the server, outside this repository.
 
 ### Server rules
 

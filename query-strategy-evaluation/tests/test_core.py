@@ -116,6 +116,7 @@ def test_metrics():
 def test_loop():
     cfg = load_config(ROOT / "configs" / "reveal.toml")
     cfg.active_learning._values["rounds"] = 3
+    q_size = cfg.active_learning.query_size
     data = FakeData()
     model = FakeModel(data, cfg)
     with tempfile.TemporaryDirectory() as tmp:
@@ -123,7 +124,7 @@ def test_loop():
         for name in ("random", "entropy"):
             rows = run_active_learning(cfg, data, model, get_strategy(name), seed=0, out_dir=tmp, log=lambda *_: None)
             runs[name] = rows
-            assert len(rows) == 4 and [r["n_labelled"] for r in rows] == [200, 300, 400, 500]
+            assert len(rows) == 4 and [r["n_labelled"] for r in rows] == [200 + i * q_size for i in range(4)]
             assert set(rows[0]) == set(RESULT_COLUMNS)
             assert is_finished(tmp, name, 0, 3)
         # Round 0 is the same for all strategies of one seed (same split, start set and weights).
@@ -132,7 +133,7 @@ def test_loop():
         import csv
 
         q = list(csv.DictReader(open(Path(tmp) / "entropy_seed0_queries.csv")))
-        assert len(q) == 300 and len({r["idx"] for r in q}) == 300
+        assert len(q) == 3 * q_size and len({r["idx"] for r in q}) == 3 * q_size
         # The same seed gives the same result again.
         again = run_active_learning(cfg, data, model, get_strategy("random"), seed=0, out_dir=tmp, log=lambda *_: None)
         assert [r["pr_auc"] for r in again] == [r["pr_auc"] for r in runs["random"]]

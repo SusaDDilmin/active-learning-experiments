@@ -12,6 +12,7 @@ Run it from the folder query-strategy-evaluation/.
 import argparse
 import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,9 +41,10 @@ def main():
     results_dir.mkdir(parents=True, exist_ok=True)
     # The config of this run goes next to the results. The overrides are written in a note.
     shutil.copyfile(args.config, results_dir / "config_used.toml")
-    (results_dir / "overrides.txt").write_text(
-        f"strategies={strategies}\nseeds={seeds}\nrounds={cfg.active_learning.rounds}\n", encoding="utf-8"
-    )
+    # One line is added for every start of this script, so the history of the folder stays visible.
+    with open(results_dir / "overrides.txt", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now():%Y-%m-%d %H:%M} strategies={strategies} seeds={seeds} "
+                f"rounds={cfg.active_learning.rounds}\n")
 
     dataset = get_dataset_class(cfg.run.dataset)(cfg, ROOT)
     model = get_model_class(cfg.run.model)(dataset, cfg)

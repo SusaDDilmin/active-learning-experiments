@@ -31,13 +31,13 @@ class Properties:
 		return "CODE" in self.pairs
 
 	def line_number(self):
-		return self.pairs["LINE_NUMBER"] if self.has_line_number() else None
+		return int(self.pairs["LINE_NUMBER"]) if self.has_line_number() else None
 
 	def has_line_number(self):
 		return "LINE_NUMBER" in self.pairs
 
 	def column_number(self):
-		return self.pairs["COLUMN_NUMBER"] if self.has_column_number() else None
+		return int(self.pairs["COLUMN_NUMBER"]) if self.has_column_number() else None
 
 	def has_column_number(self):
 		return "COLUMN_NUMBER" in self.pairs

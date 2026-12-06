@@ -1,111 +1,79 @@
-/* graph-for-funcs.scala
+/* graph-for-funcs.sc
 
-   This script returns a Json representation of the graph resulting in combining the
-   AST, CGF, and PDG for each method contained in the currently loaded CPG.
+   REWRITTEN for Joern v2.0.x (tested target: v2.0.329). The original script of the
+   Vul-LMGNN authors was written for a much older Joern and does not compile here.
+   See ../UPSTREAM.md for what changed and why.
 
-   Input: A valid CPG
-   Output: Json
+   Run it with a time limit (Joern does not always exit after an error):
 
-   Running the Script
-   ------------------
-   see: README.md
+     timeout 300 joern --script graph-for-funcs.sc \
+         --param cpgFile=/abs/path/to/file.bin --param outFile=/abs/path/to/out.json
 
-   The JSON generated has the following keys:
+   Input:  a CPG file made by joern-parse.
+   Output: a JSON file with the same shape the Python code in ../utils/ reads:
 
-   "functions": Array of all methods contained in the currently loaded CPG
-     |_ "function": Method name as String
-     |_ "id": Method id as String (String representation of the underlying Method node)
-     |_ "AST": see ast-for-funcs script
-     |_ "CFG": see cfg-for-funcs script
-     |_ "PDG": see pdg-for-funcs script
- */
+   {"functions": [ {"function": <full name>, "id": "Method@<id>", "file": <file name>,
+                    "AST": [ node, ... ], "CFG": [], "PDG": []} ]}
 
-import scala.jdk.CollectionConverters._
+   node = {"id": "<Label>@<id>",
+           "edges": [ {"id": "Cpg@<KIND>_<outId>_<inId>", "in": <node id>, "out": <node id>} ],
+           "properties": [ {"key": <name>, "value": <string>} ]}
 
-import io.circe.syntax._
-import io.circe.generic.semiauto._
-import io.circe.{Encoder, Json}
+   Notes:
+   - The Python code reads only "AST". "CFG" and "PDG" are written as empty lists.
+   - The edges of each node are its AST and CFG edges. All of them get the type "Cpg"
+     (the value of "embed.edge_type" in configs.json), so the GNN sees both kinds.
+   - External methods and the fake method "<global>" are skipped.
+*/
 
-import io.shiftleft.semanticcpg.language.types.expressions.generalizations.CfgNode
-import io.shiftleft.codepropertygraph.generated.EdgeTypes
-import io.shiftleft.codepropertygraph.generated.NodeTypes
-import io.shiftleft.codepropertygraph.generated.nodes
-import io.shiftleft.dataflowengineoss.language._
-import io.shiftleft.semanticcpg.language._
-import io.shiftleft.semanticcpg.language.types.expressions.Call
-import io.shiftleft.semanticcpg.language.types.structure.Local
-import io.shiftleft.codepropertygraph.generated.nodes.MethodParameterIn
+import scala.jdk.CollectionConverters.*
 
-import overflowdb._
-import overflowdb.traversal._
+def esc(s: String): String = {
+  val sb = new StringBuilder
+  s.foreach {
+    case '"'           => sb.append("\\\"")
+    case '\\'          => sb.append("\\\\")
+    case '\n'          => sb.append("\\n")
+    case '\r'          => sb.append("\\r")
+    case '\t'          => sb.append("\\t")
+    case c if c < ' '  => sb.append("\\u%04x".format(c.toInt))
+    case c             => sb.append(c)
+  }
+  sb.toString
+}
 
-final case class GraphForFuncsFunction(function: String,
-                                       file: String,
-                                       id: String,
-                                       AST: List[nodes.AstNode],
-                                       CFG: List[nodes.AstNode],
-                                       PDG: List[nodes.AstNode])
-final case class GraphForFuncsResult(functions: List[GraphForFuncsFunction])
+def q(s: String): String = "\"" + esc(s) + "\""
 
-implicit val encodeEdge: Encoder[OdbEdge] =
-  (edge: OdbEdge) =>
-    Json.obj(
-      ("id", Json.fromString(edge.toString)),
-      ("in", Json.fromString(edge.inNode.toString)),
-      ("out", Json.fromString(edge.outNode.toString))
-    )
+// The Python code reads the label from the text before "@" (for example "Call@12").
+def nid(n: overflowdb.Node): String = n.getClass.getSimpleName + "@" + n.id()
 
-implicit val encodeNode: Encoder[nodes.AstNode] =
-  (node: nodes.AstNode) =>
-    Json.obj(
-      ("id", Json.fromString(node.toString)),
-      ("edges",
-        Json.fromValues((node.inE("AST", "CFG").l ++ node.outE("AST", "CFG").l).map(_.asJson))),
-      ("properties", Json.fromValues(node.propertyMap.asScala.toList.map { case (key, value) =>
-        Json.obj(
-          ("key", Json.fromString(key)),
-          ("value", Json.fromString(value.toString))
-        )
-      }))
-    )
+def nodeJson(node: overflowdb.Node): String = {
+  val edgeList = node.inE("AST", "CFG").asScala.toList ++ node.outE("AST", "CFG").asScala.toList
+  val edges = edgeList.map { e =>
+    "{\"id\":" + q("Cpg@" + e.label + "_" + e.outNode.id + "_" + e.inNode.id) +
+      ",\"in\":" + q(nid(e.inNode)) + ",\"out\":" + q(nid(e.outNode)) + "}"
+  }
+  val props = node.propertiesMap.asScala.toList.map { case (k, v) =>
+    // The current Joern writes "<empty>" or "<unknown>" when a type is not known. The Python
+    // code expects "ANY" (it then does not put the type in front of the node code).
+    val raw = String.valueOf(v)
+    val value = if (k == "TYPE_FULL_NAME" && (raw == "<empty>" || raw == "<unknown>")) "ANY" else raw
+    "{\"key\":" + q(k) + ",\"value\":" + q(value) + "}"
+  }
+  "{\"id\":" + q(nid(node)) + ",\"edges\":[" + edges.mkString(",") + "],\"properties\":[" +
+    props.mkString(",") + "]}"
+}
 
-implicit val encodeFuncFunction: Encoder[GraphForFuncsFunction] = deriveEncoder
-implicit val encodeFuncResult: Encoder[GraphForFuncsResult] = deriveEncoder
+@main def exec(cpgFile: String, outFile: String): Unit = {
+  importCpg(cpgFile)
 
-@main def main(): Json = {
-  GraphForFuncsResult(
-    cpg.method.map { method =>
-      val methodName = method.fullName
-      val methodId = method.toString
-      val methodFile = method.location.filename
-      val methodVertex: Vertex = method //TODO MP drop as soon as we have the remainder of the below in ODB graph api
+  val functions = cpg.method.isExternal(false).filterNot(_.name == "<global>").l.map { m =>
+    val astNodes = m.ast.l.filter(_.id != m.id).map(n => nodeJson(n))
+    "{\"function\":" + q(m.fullName) + ",\"id\":" + q(nid(m)) + ",\"file\":" + q(m.filename) +
+      ",\"AST\":[" + astNodes.mkString(",") + "],\"CFG\":[],\"PDG\":[]}"
+  }
 
-      val astChildren = method.astMinusRoot.l
-      val cfgChildren = method.out(EdgeTypes.CONTAINS).asScala.collect { case node: nodes.CfgNode => node }.toList
-
-      val local = new NodeSteps(
-        methodVertex
-          .out(EdgeTypes.CONTAINS)
-          .hasLabel(NodeTypes.BLOCK)
-          .out(EdgeTypes.AST)
-          .hasLabel(NodeTypes.LOCAL)
-          .cast[nodes.Local])
-      val sink = local.evalType(".*").referencingIdentifiers.dedup
-      val source = new NodeSteps(methodVertex.out(EdgeTypes.CONTAINS).hasLabel(NodeTypes.CALL).cast[nodes.Call]).nameNot("<operator>.*").dedup
-
-      val pdgChildren = sink
-        .reachableByFlows(source)
-        .l
-        .flatMap { path =>
-          path.elements
-            .map {
-              case trackingPoint @ (_: MethodParameterIn) => trackingPoint.start.method.head
-              case trackingPoint                          => trackingPoint.cfgNode
-            }
-        }
-        .filter(_.toString != methodId)
-
-      GraphForFuncsFunction(methodName, methodFile, methodId, astChildren, cfgChildren, pdgChildren.distinct)
-    }.l
-  ).asJson
+  val json = "{\"functions\":[" + functions.mkString(",") + "]}"
+  java.nio.file.Files.writeString(java.nio.file.Paths.get(outFile), json)
+  println("graph-for-funcs: wrote " + functions.size + " functions to " + outFile)
 }

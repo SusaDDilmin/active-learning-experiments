@@ -1,0 +1,130 @@
+# Settings for the Active Learning experiment on ReVeal.
+#
+# How to use:  python scripts/run_al.py --config configs/reveal.toml
+# Change a number here and run again. No code change is needed.
+# A copy of this file is saved in the results folder of every run,
+# so each result shows which settings made it.
+#
+# Every value below is the one agreed in the plan (plan-query-strategy-evaluation/v1/plan.md),
+# unless a comment says "NOT DECIDED YET".
+
+# ---------------------------------------------------------------------------
+# [run] What to run
+# ---------------------------------------------------------------------------
+[run]
+# Name of the dataset adapter. It loads the data and gives the labels.
+# Allowed now: "reveal"
+dataset = "reveal"
+
+# Name of the model wrapper. It trains the model and gives probabilities and vectors.
+# Allowed now: "vul_gnn"  (gated graph network on the Joern graphs)
+model = "vul_gnn"
+
+# Query strategies to run. Each one is run for every seed.
+# Allowed now: "random", "entropy", "margin"
+# (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
+strategies = ["random", "entropy", "margin"]
+
+# Seeds. A seed fixes the split, the start set and the starting weights of the model.
+# One run uses one seed. All strategies of one seed share the same split, start set and
+# starting weights. More seeds give smoother curves but cost more time (3 seeds = 3 times the work).
+seeds = [0, 1, 2]
+
+# Folder for the results, relative to the folder query-strategy-evaluation/.
+# One csv file per strategy and seed is written here.
+results_dir = "results/reveal_al"
+
+# ---------------------------------------------------------------------------
+# [data] Where the data is and how it is split
+# ---------------------------------------------------------------------------
+[data]
+# Folder with the node-vector files batch_XXX.pt (made by datasets/reveal/embed_nodes.py).
+# These files are on the server only (they are not in git).
+vectors_dir = "data/reveal/vectors_full"
+
+# How the functions are split. The three numbers must add up to 1.
+# pool       = functions that the strategies can choose from (we know their labels, but the
+#              loop only "buys" them when a strategy chooses them)
+# validation = functions used only to decide when to stop training and the cut-off
+# test       = functions used only for the reported scores. Never used for any choice.
+# The split is stratified: each part has the same share of vulnerable functions.
+pool_fraction = 0.70
+validation_fraction = 0.10
+test_fraction = 0.20
+
+# ---------------------------------------------------------------------------
+# [active_learning] The Active Learning loop
+# ---------------------------------------------------------------------------
+[active_learning]
+# Size of the first labelled set (the start set), taken from the pool.
+start_size = 200
+
+# How many vulnerable functions the start set must contain. The rest is random.
+# 0 = fully random start. A fully random start of 200 gives only about 15 vulnerable
+# functions on ReVeal (7.5% vulnerable).
+start_positive = 50
+
+# How many functions the strategy chooses in each round.
+query_size = 100
+
+# How many rounds. With 10 rounds there are 11 scores per run (start set + 10 rounds).
+# Review this after the time of one training is known.
+rounds = 10
+
+# ---------------------------------------------------------------------------
+# [training] How the model is trained in every round
+# The model starts again from random weights in every round.
+# ---------------------------------------------------------------------------
+[training]
+# Most epochs per training. One epoch = one pass over the labelled functions.
+max_epochs = 100
+
+# Stop when the validation PR-AUC has not improved for this many epochs.
+# The model from the best epoch is kept.
+patience = 10
+
+# Functions per training step.
+batch_size = 8
+
+# Learning rate and weight decay of the AdamW optimiser (values of Vul-LMGNN).
+learning_rate = 1e-4
+weight_decay = 1.3e-6
+
+# Weight of the vulnerable class in the loss. 1.0 = no weighting (as in Vul-LMGNN).
+# NOT DECIDED YET: a value above 1.0 makes mistakes on vulnerable functions cost more.
+positive_class_weight = 1.0
+
+# Functions per step when the model only predicts (no training). Only changes speed.
+predict_batch_size = 256
+
+# ---------------------------------------------------------------------------
+# [model] The graph network "vul_gnn"
+# ---------------------------------------------------------------------------
+[model]
+# Number of gated graph layers and size of the hidden vectors (values of Vul-LMGNN).
+layers = 6
+hidden = 200
+
+# Size of the learned vector for the node type. It is joined to the 768 CodeBERT
+# numbers of each node (768 + 32 = 800 numbers).
+type_embedding = 32
+
+# Dropout rate before the last layer. Also used by BALD (MC Dropout).
+dropout = 0.2
+
+# ---------------------------------------------------------------------------
+# [bald] Settings for the BALD strategy (not built yet)
+# ---------------------------------------------------------------------------
+[bald]
+# Predictions per function with dropout switched on.
+mc_samples = 10
+
+# ---------------------------------------------------------------------------
+# [metrics] How the test scores are made
+# ---------------------------------------------------------------------------
+[metrics]
+# How the cut-off is chosen for F1, precision, recall and MCC (PR-AUC and ROC-AUC need none).
+# "validation_best_f1" = try many cut-offs on the validation set, keep the one with the best F1,
+#                        and use it on the test set.
+# "fixed_0.5"          = always use 0.5.
+threshold = "validation_best_f1"

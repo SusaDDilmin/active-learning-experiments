@@ -6,9 +6,14 @@
   head  : dropout -> one linear layer -> one number (the logit of "vulnerable")
 """
 
+import warnings
+
 import torch
 from torch import nn
 from torch_geometric.nn import GatedGraphConv, global_max_pool, global_mean_pool
+
+# PyG warns that the optional package torch-scatter would make the max pooling faster. It is only a speed hint.
+warnings.filterwarnings("ignore", message="The usage of `scatter")
 
 N_NODE_TYPES = 67  # Vul-LMGNN's table has 65 types (0..64); 66 is used for an unknown type
 

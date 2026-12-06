@@ -84,6 +84,12 @@ def main():
     ap.add_argument("--vul-dir", type=Path, required=True, help="the copy of Vul-LMGNN in this repository")
     ap.add_argument("--parse-timeout", type=int, default=600)
     ap.add_argument("--script-timeout", type=int, default=1800)
+    ap.add_argument(
+        "--max-nodes",
+        type=int,
+        default=500,
+        help="graphs with more nodes (nodes that have code and a line number) are excluded, as in the paper",
+    )
     args = ap.parse_args()
 
     # Joern is started from the work folder, so every path must be absolute.
@@ -156,6 +162,7 @@ def main():
             "kept_nodes": 0,
             "edges": 0,
             "status": "no_graph",
+            "usable": 0,
         }
         if fns:
             main_fn = max(fns, key=lambda f: len(f["AST"]))  # the biggest method of the file
@@ -173,6 +180,7 @@ def main():
                         edges += 1
             row.update(ast_nodes=len(main_fn["AST"]), kept_nodes=len(kept), edges=edges)
             row["status"] = "ok" if kept else "no_graph"
+            row["usable"] = int(row["status"] == "ok" and row["kept_nodes"] <= args.max_nodes)
         rows.append(row)
 
     with open(args.results_dir / "per_function.csv", "w", newline="", encoding="utf-8") as f:
@@ -184,7 +192,8 @@ def main():
     failed = [r for r in rows if r["status"] != "ok"]
     multi = [r for r in rows if r["n_methods"] > 1]
     kept_counts = [r["kept_nodes"] for r in ok]
-    over500 = [r for r in ok if r["kept_nodes"] > 500]
+    over500 = [r for r in ok if r["kept_nodes"] > args.max_nodes]
+    usable = [r for r in rows if r["usable"]]
     total_s = t1 + t2
 
     def stats_for(label):
@@ -203,6 +212,11 @@ def main():
     lines.append(f"- Graphs built: **{len(ok)}** ({100 * len(ok) / n_total:.1f}%)")
     lines.append(f"- No graph (missing or empty): **{len(failed)}** ({100 * len(failed) / n_total:.1f}%)")
     lines.append(f"- Files where Joern found more than one method: {len(multi)} (the biggest method is used)")
+    lines.append(
+        f"- **Usable** (graph built and at most {args.max_nodes} nodes): **{len(usable)}** "
+        f"({100 * len(usable) / n_total:.1f}%) - vulnerable {sum(1 for r in usable if r['label'] == '1')}, "
+        f"clean {sum(1 for r in usable if r['label'] == '0')}"
+    )
     lines.append("")
     lines.append("## Time and memory\n")
     lines.append("| Step | Status | Seconds | Peak memory (MB, cumulative max) |")
@@ -221,7 +235,7 @@ def main():
         lines.append(f"| Median | {statistics.median(kept_counts):.0f} |")
         lines.append(f"| 90th percentile | {percentile(kept_counts, 90)} |")
         lines.append(f"| Largest | {max(kept_counts)} |")
-        lines.append(f"| More than 500 nodes | {len(over500)} ({100 * len(over500) / len(ok):.1f}% of the graphs) |")
+        lines.append(f"| More than {args.max_nodes} nodes (excluded) | {len(over500)} ({100 * len(over500) / len(ok):.1f}% of the graphs) |")
         lines.append(f"| Median edges per graph | {statistics.median([r['edges'] for r in ok]):.0f} |")
         lines.append("")
         lines.append("| Label | Graphs | Median nodes | Largest |")

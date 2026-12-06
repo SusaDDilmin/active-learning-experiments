@@ -10,6 +10,11 @@ Cleaning applied before sampling (this is only for the graph test, not the final
   2. A function text that appears more than once with the same label is kept once.
 Texts are compared after collapsing all white space.
 
+When a file is written, the macros `_U_` and `TSRMLS_*` are removed from the text (decided
+2026-12-06). Joern's C parser fails on them. The written text differs from the original only there.
+
+--per-class 0 means: use all functions that are left after the cleaning (the full run).
+
 Standard library only.
 """
 
@@ -17,11 +22,19 @@ import argparse
 import csv
 import json
 import random
+import re
 from pathlib import Path
+
+# Macros that Joern's C parser cannot handle. They are removed before parsing.
+MACRO_RE = re.compile(r"\b(?:_U_|TSRMLS_[A-Z]+)\b")
 
 
 def norm(text: str) -> str:
     return " ".join(text.split())
+
+
+def remove_macros(text: str) -> str:
+    return MACRO_RE.sub("", text)
 
 
 def load_rows(raw_dir: Path):
@@ -83,21 +96,29 @@ def main():
     }
 
     rng = random.Random(args.seed)
-    sample = []
-    for label in (1, 0):
-        pool = [r for r in kept if r["label"] == label]
-        sample += rng.sample(pool, args.per_class)
+    if args.per_class == 0:
+        sample = list(kept)
+    else:
+        sample = []
+        for label in (1, 0):
+            pool = [r for r in kept if r["label"] == label]
+            sample += rng.sample(pool, args.per_class)
     rng.shuffle(sample)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    changed = 0
     with open(args.out_dir / "index.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["idx", "label", "project", "hash", "chars"])
         for i, r in enumerate(sample):
+            text = remove_macros(r["code"])
+            changed += text != r["code"]
             with open(args.out_dir / f"{i}.c", "w", newline="\n", encoding="utf-8") as cf:
-                cf.write(r["code"])
-            w.writerow([i, r["label"], r["project"], r["hash"], len(r["code"])])
+                cf.write(text)
+            w.writerow([i, r["label"], r["project"], r["hash"], len(text)])
 
+    report["functions_written"] = len(sample)
+    report["functions_changed_by_macro_rule"] = changed
     (args.out_dir / "cleaning_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
     print(f"wrote {len(sample)} functions to {args.out_dir}")

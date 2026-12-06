@@ -5,6 +5,8 @@
 **/graphs/
 **/outputs/
 **/runs/
+# Exception: in the copied Vul-LMGNN code, `utils/data/` is a code folder, not data.
+!query-strategy-evaluation/third_party/vul-lmgnn/utils/data/
 *.h5
 *.hdf5
 *.pt

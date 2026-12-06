@@ -58,7 +58,7 @@ class FakeModel(ModelWrapper):
 
 def test_config():
     cfg = load_config(ROOT / "configs" / "reveal.toml")
-    assert cfg.active_learning.rounds == 10 and cfg.active_learning.query_size == 100
+    assert cfg.active_learning.rounds == 20 and cfg.active_learning.query_size == 200
     assert cfg.run.seeds == [0, 1, 2]
     print("ok  config loads and checks")
 

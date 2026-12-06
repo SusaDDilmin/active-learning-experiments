@@ -65,11 +65,13 @@ start_size = 200
 start_positive = 50
 
 # How many functions the strategy chooses in each round.
-query_size = 100
+query_size = 200
 
-# How many rounds. With 10 rounds there are 11 scores per run (start set + 10 rounds).
-# Review this after the time of one training is known.
-rounds = 10
+# How many rounds. With 20 rounds there are 21 scores per run (start set + 20 rounds).
+# 20 rounds of 200 end at 4,200 labelled functions (about 29% of the ReVeal pool).
+# Changed from 10 rounds of 100 on 2026-12-07: at 1,200 labelled functions the learning curve
+# is still flat, so the strategies cannot be told apart. One run takes about 12 minutes.
+rounds = 20
 
 # ---------------------------------------------------------------------------
 # [training] How the model is trained in every round

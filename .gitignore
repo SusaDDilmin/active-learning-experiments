@@ -22,6 +22,11 @@
 !**/results/.gitkeep
 !**/results/*.csv
 !**/results/*.md
+# One level of subfolders (one per experiment run) may hold small .csv and .md files.
+!**/results/*/
+**/results/*/*
+!**/results/*/*.csv
+!**/results/*/*.md
 
 # Python and editors
 __pycache__/

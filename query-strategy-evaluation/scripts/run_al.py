@@ -10,6 +10,7 @@ Run it from the folder query-strategy-evaluation/.
 """
 
 import argparse
+import os
 import shutil
 import sys
 from datetime import datetime
@@ -45,6 +46,14 @@ def main():
     with open(results_dir / "overrides.txt", "a", encoding="utf-8") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M} strategies={strategies} seeds={seeds} "
                 f"rounds={cfg.active_learning.rounds}\n")
+
+    if cfg.run.deterministic:
+        # Must be set before CUDA starts (it makes the matrix multiplications of cuBLAS repeatable).
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+        import torch
+
+        torch.use_deterministic_algorithms(True)
+        print("deterministic mode is ON (slower, exactly repeatable)")
 
     dataset = get_dataset_class(cfg.run.dataset)(cfg, ROOT)
     model = get_model_class(cfg.run.model)(dataset, cfg)

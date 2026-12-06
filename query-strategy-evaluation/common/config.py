@@ -55,6 +55,8 @@ def check_config(cfg):
             raise ValueError(f"[active_learning] {key} must be at least 1")
     if cfg.metrics.threshold not in ("validation_best_f1", "fixed_0.5"):
         raise ValueError('[metrics] threshold must be "validation_best_f1" or "fixed_0.5"')
+    if not isinstance(cfg.run.deterministic, bool):
+        raise ValueError("[run] deterministic must be true or false")
     if not cfg.run.seeds:
         raise ValueError("[run] seeds must not be empty")
     if not cfg.run.strategies:

@@ -30,6 +30,14 @@ strategies = ["random", "entropy", "margin"]
 # starting weights. More seeds give smoother curves but cost more time (3 seeds = 3 times the work).
 seeds = [0, 1, 2]
 
+# Make the GPU training exactly repeatable? (PyTorch deterministic mode)
+# false = default. The same run gives very close but not identical numbers each time
+#         (about 0.01 to 0.015 PR-AUC of noise, tested on 2026-12-07). Faster.
+# true  = the same run gives exactly the same numbers each time. About 2 times slower
+#         (one run of 21 trainings: about 25 minutes instead of 12).
+# Decided 2026-12-07: false for now.
+deterministic = false
+
 # Folder for the results, relative to the folder query-strategy-evaluation/.
 # One csv file per strategy and seed is written here.
 results_dir = "results/reveal_al"

@@ -21,7 +21,7 @@ dataset = "reveal"
 model = "vul_gnn"
 
 # Query strategies to run. Each one is run for every seed.
-# Allowed now: "random", "entropy", "margin"
+# Allowed now: "random", "entropy", "margin", "core_set"
 # (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
 strategies = ["random", "entropy", "margin"]
 
@@ -113,6 +113,15 @@ type_embedding = 32
 
 # Dropout rate before the last layer. Also used by BALD (MC Dropout).
 dropout = 0.2
+
+# ---------------------------------------------------------------------------
+# [core_set] Settings for the Core-Set strategy
+# ---------------------------------------------------------------------------
+[core_set]
+# false = measure the distance between the function vectors as they are (Euclidean distance).
+# true  = first scale each of the 400 numbers to mean 0 and spread 1, so that every number
+#         counts equally. Try this later if Core-Set picks strange functions.
+normalise = false
 
 # ---------------------------------------------------------------------------
 # [bald] Settings for the BALD strategy (not built yet)

@@ -86,6 +86,10 @@ def main():
     ap.add_argument("--script-timeout", type=int, default=1800)
     args = ap.parse_args()
 
+    # Joern is started from the work folder, so every path must be absolute.
+    for name in ("sample_dir", "work_dir", "results_dir", "joern_home", "vul_dir"):
+        setattr(args, name, getattr(args, name).resolve())
+
     args.work_dir.mkdir(parents=True, exist_ok=True)
     args.results_dir.mkdir(parents=True, exist_ok=True)
     cpg_file = args.work_dir / "cpg.bin"
@@ -191,6 +195,9 @@ def main():
     lines = []
     lines.append("# ReVeal graph test: summary\n")
     lines.append("Made by `datasets/reveal/graph_test.py`. Joern with our rewritten `graph-for-funcs.sc`.\n")
+    if st1 != "ok" or st2 != "ok":
+        lines.append(f"> **THE TEST DID NOT COMPLETE** (step 1: {st1}; step 2: {st2}). The numbers below are not valid results.")
+        lines.append("> Read the logs in the work folder (`joern_parse.log`, `joern_script.log`).\n")
     lines.append("## Result\n")
     lines.append(f"- Functions in the sample: **{n_total}**")
     lines.append(f"- Graphs built: **{len(ok)}** ({100 * len(ok) / n_total:.1f}%)")

@@ -21,7 +21,7 @@ dataset = "reveal"
 model = "vul_gnn"
 
 # Query strategies to run. Each one is run for every seed.
-# Allowed now: "random", "entropy", "margin", "core_set", "bald", "badge"
+# Allowed now: "random", "entropy", "margin", "core_set", "bald", "badge", "uherding"
 # (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
 strategies = ["random", "entropy", "margin"]
 
@@ -147,6 +147,24 @@ include_labelled = false
 # Predictions per function with dropout switched on (MC Dropout). More = less noisy but slower.
 # Our dropout is only before the output layer, so these predictions are cheap.
 mc_samples = 10
+
+# ---------------------------------------------------------------------------
+# [uherding] Settings for the Uncertainty Herding strategy ("uherding")
+# ---------------------------------------------------------------------------
+[uherding]
+# Temperatures to try. In every round the strategy divides the model's logits by each of these
+# numbers, measures how well the confidence matches the accuracy on the validation set (the ECE),
+# and uses the temperature with the lowest ECE. 1.0 = no change. A number above 1 makes an
+# overconfident model less sure. Decided 2026-12-07.
+tau_candidates = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]
+
+# Number of equal-width bins (from 0.5 to 1.0) that the ECE uses. Decided 2026-12-07.
+ece_bins = 10
+
+# false = measure the distance between the function vectors as they are (Euclidean distance).
+# true  = first scale every vector to length 1, so that only its direction counts.
+# Decided 2026-12-07: false. (The vector of a function is the mean of its CodeBERT node vectors.)
+normalise = false
 
 # ---------------------------------------------------------------------------
 # [metrics] How the test scores are made

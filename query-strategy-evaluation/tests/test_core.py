@@ -31,6 +31,9 @@ class FakeData(Dataset):
         self.labels = (rng.random(n) < positive_rate).astype(np.int64)
         self.x = rng.normal(size=(n, 5)) + self.labels[:, None] * 0.8  # positives are a little different
 
+    def function_features(self):
+        return self.x.astype(np.float32)
+
 
 class FakeModel(ModelWrapper):
     def __init__(self, dataset, cfg):
@@ -48,6 +51,9 @@ class FakeModel(ModelWrapper):
 
     def predict_proba(self, idx):
         return self.clf.predict_proba(self.ds.x[idx])[:, 1]
+
+    def predict_logits(self, idx):
+        return self.clf.decision_function(self.ds.x[idx])
 
     def embed(self, idx):
         return self.ds.x[idx]
@@ -140,10 +146,33 @@ def test_loop():
     print("ok  loop: 4 scores for 3 rounds, same start for all strategies, repeatable")
 
 
+def test_loop_uherding():
+    # A strategy can add its own columns (tau, ece, sigma, mean similarity) to the result file.
+    import csv
+
+    cfg = load_config(ROOT / "configs" / "reveal.toml")
+    cfg.active_learning._values["rounds"] = 3
+    data = FakeData()
+    model = FakeModel(data, cfg)
+    with tempfile.TemporaryDirectory() as tmp:
+        strategy = get_strategy("uherding")
+        rows = run_active_learning(cfg, data, model, strategy, seed=0, out_dir=tmp, log=lambda *_: None)
+        assert len(rows) == 4 and is_finished(tmp, "uherding", 0, 3)
+        assert set(rows[0]) == set(RESULT_COLUMNS) | set(strategy.extra_columns)
+        file_rows = list(csv.DictReader(open(Path(tmp) / "uherding_seed0.csv")))
+        assert all(float(r["uh_sigma"]) > 0 and float(r["uh_tau"]) > 0 for r in file_rows[:3])
+        assert file_rows[3]["uh_tau"] == ""  # no query after the last score
+        q = list(csv.DictReader(open(Path(tmp) / "uherding_seed0_queries.csv")))
+        q_size = cfg.active_learning.query_size
+        assert len(q) == 3 * q_size and len({r["idx"] for r in q}) == 3 * q_size
+    print("ok  loop with Uncertainty Herding: extra columns in the file, empty in the last row")
+
+
 if __name__ == "__main__":
     test_config()
     test_split()
     test_strategies()
     test_metrics()
     test_loop()
+    test_loop_uherding()
     print("ALL TESTS PASSED")

@@ -22,6 +22,11 @@ class Dataset:
     def __len__(self):
         return len(self.labels)
 
+    def function_features(self):
+        """The FIXED vector g of every function (not trained, the same in every round).
+        numpy float32 array, shape (n, size). Only Uncertainty Herding uses it."""
+        raise NotImplementedError
+
 
 class ModelWrapper:
     """A model wrapper. It trains a model and answers three questions about functions."""
@@ -42,6 +47,11 @@ class ModelWrapper:
         """Probability that each function is vulnerable. numpy array, shape (len(idx),)."""
         raise NotImplementedError
 
+    def predict_logits(self, idx):
+        """The logit (the number before the sigmoid) of each function. numpy array, shape (len(idx),).
+        probability = sigmoid(logit). Uncertainty Herding divides the logit by a temperature."""
+        raise NotImplementedError
+
     def embed(self, idx):
         """The function vector of each function. numpy array, shape (len(idx), size)."""
         raise NotImplementedError
@@ -55,7 +65,7 @@ class ModelWrapper:
 class QueryContext:
     """What a query strategy gets. The model results are computed only when a strategy asks."""
 
-    def __init__(self, pool_idx, labelled_idx, k, rng, model, cfg, dataset):
+    def __init__(self, pool_idx, labelled_idx, k, rng, model, cfg, dataset, val_idx=None):
         self.pool_idx = pool_idx  # functions that can still be chosen
         self.labelled_idx = labelled_idx  # functions that are already labelled
         self.k = k  # how many functions to choose
@@ -63,7 +73,32 @@ class QueryContext:
         self.model = model
         self.cfg = cfg
         self.dataset = dataset
+        self.val_idx = val_idx  # the fixed validation set (Uncertainty Herding finds its temperature on it)
         self._cache = {}
+
+    def val_logits(self):
+        """Logits of the validation functions, in the same order as val_idx."""
+        if "val_logits" not in self._cache:
+            self._cache["val_logits"] = self.model.predict_logits(self.val_idx)
+        return self._cache["val_logits"]
+
+    def val_labels(self):
+        """True labels of the validation functions, in the same order as val_idx."""
+        return np.asarray(self.dataset.labels)[self.val_idx]
+
+    def pool_logits(self):
+        """Logits of the pool functions, in the same order as pool_idx."""
+        if "pool_logits" not in self._cache:
+            self._cache["pool_logits"] = self.model.predict_logits(self.pool_idx)
+        return self._cache["pool_logits"]
+
+    def pool_features(self):
+        """The fixed vectors g of the pool functions, in the same order as pool_idx."""
+        return self.dataset.function_features()[self.pool_idx]
+
+    def labelled_features(self):
+        """The fixed vectors g of the labelled functions, in the same order as labelled_idx."""
+        return self.dataset.function_features()[self.labelled_idx]
 
     def pool_probs(self):
         """P(vulnerable) of every pool function, in the same order as pool_idx."""
@@ -100,6 +135,10 @@ class Strategy:
     """A query strategy. select() returns the numbers of the k functions to label next."""
 
     name = "base"
+    # A strategy can add its own columns to the result file (for example the temperature it used).
+    # It lists their names here and fills the dict self.info in every select() call.
+    extra_columns = []
+    info = {}
 
     def select(self, ctx):
         raise NotImplementedError

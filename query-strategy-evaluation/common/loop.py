@@ -68,10 +68,11 @@ def run_active_learning(cfg, dataset, model, strategy, seed, out_dir, log=print)
 
         # 3. Query (not after the last score).
         select_seconds = 0.0
+        strategy.info = {}  # a strategy can fill this in select() (see Strategy.extra_columns)
         if rnd < al.rounds:
             t1 = time.time()
             ctx = QueryContext(pool, labelled, al.query_size, np.random.default_rng([seed, rnd, 2]),
-                               model, cfg, dataset)
+                               model, cfg, dataset, val_idx=val)
             chosen = np.asarray(strategy.select(ctx))
             select_seconds = time.time() - t1
             check_choice(chosen, pool, al.query_size)
@@ -84,6 +85,8 @@ def run_active_learning(cfg, dataset, model, strategy, seed, out_dir, log=print)
             "val_pr_auc": info["best_val_pr_auc"], "epochs": info["epochs"],
             "train_seconds": round(train_seconds, 1), "select_seconds": round(select_seconds, 1),
         }
+        for column in strategy.extra_columns:  # empty in the last row (no query after the last score)
+            row[column] = strategy.info.get(column, "")
         rows.append(row)
         log(f"[{strategy.name} seed {seed}] round {rnd}: labelled {row['n_labelled']} "
             f"({row['n_labelled_positive']} vulnerable), test PR-AUC {row['pr_auc']:.3f}, F1 {row['f1']:.3f}, "
@@ -95,7 +98,7 @@ def run_active_learning(cfg, dataset, model, strategy, seed, out_dir, log=print)
             pool = np.setdiff1d(pool, chosen)
 
     name = run_name(strategy.name, seed)
-    _write_csv(out_dir / f"{name}.csv", RESULT_COLUMNS, rows)
+    _write_csv(out_dir / f"{name}.csv", RESULT_COLUMNS + list(strategy.extra_columns), rows)
     _write_csv(out_dir / f"{name}_queries.csv", ["round", "idx", "label"], queries)
     return rows
 

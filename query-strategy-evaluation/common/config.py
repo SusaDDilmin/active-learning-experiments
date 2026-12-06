@@ -57,6 +57,14 @@ def check_config(cfg):
         raise ValueError('[metrics] threshold must be "validation_best_f1" or "fixed_0.5"')
     if not isinstance(cfg.run.deterministic, bool):
         raise ValueError("[run] deterministic must be true or false")
+    if "uherding" in cfg.raw:
+        uh = cfg.uherding
+        if not uh.tau_candidates or any(t <= 0 for t in uh.tau_candidates):
+            raise ValueError("[uherding] tau_candidates must be a list of numbers above 0")
+        if uh.ece_bins < 1:
+            raise ValueError("[uherding] ece_bins must be at least 1")
+        if not isinstance(uh.normalise, bool):
+            raise ValueError("[uherding] normalise must be true or false")
     if not cfg.run.seeds:
         raise ValueError("[run] seeds must not be empty")
     if not cfg.run.strategies:

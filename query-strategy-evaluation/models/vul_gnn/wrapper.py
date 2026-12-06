@@ -76,6 +76,11 @@ class VulGNN(ModelWrapper):
         with torch.no_grad():
             return torch.sigmoid(self.net.head(pooled)).cpu().numpy()
 
+    def predict_logits(self, idx):
+        pooled = self._pooled_all(idx)
+        with torch.no_grad():
+            return self.net.head(pooled).cpu().numpy()
+
     def embed(self, idx):
         return self._pooled_all(idx).cpu().numpy()
 

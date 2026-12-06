@@ -47,6 +47,7 @@ class ReVealGraphs(Dataset):
         self.edge_index = torch.cat([p["edge_index"] for p in parts], dim=1)  # int32, local to each graph
         del parts
         self.device = "cpu"
+        self._features = None
 
     def to_device(self, device):
         self.device = device
@@ -55,6 +56,25 @@ class ReVealGraphs(Dataset):
         self.x = self.x.to(device)
         self.node_type = self.node_type.to(device)
         self.edge_index = self.edge_index.to(device)
+
+    def function_features(self, chunk=1000):
+        """The fixed vector g of every function: the MEAN of the 768-number CodeBERT vectors of all
+        its nodes (decided 2026-12-07 for Uncertainty Herding). The node type is not used.
+        float32 numpy array (n_functions, 768). Computed once, then kept."""
+        if self._features is None:
+            n, size = len(self.labels), self.x.shape[1]
+            out = torch.empty((n, size), dtype=torch.float32)
+            for start in range(0, n, chunk):
+                stop = min(start + chunk, n)
+                ids = torch.arange(start, stop, device=self.device)
+                n_start = self.node_ptr[ids]
+                n_count = self.node_ptr[ids + 1] - n_start
+                graph = torch.repeat_interleave(torch.arange(stop - start, device=self.device), n_count)
+                sums = torch.zeros((stop - start, size), dtype=torch.float32, device=self.device)
+                sums.index_add_(0, graph, self.x[_ranges(n_start, n_count)].float())
+                out[start:stop] = (sums / n_count.clamp(min=1).unsqueeze(1).float()).cpu()
+            self._features = out.numpy()
+        return self._features
 
     def collate(self, graph_ids):
         """Make one batch of the graphs with these numbers.

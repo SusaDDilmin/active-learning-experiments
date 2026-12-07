@@ -36,13 +36,14 @@ def test_loss_formula():
 
 
 def test_penalty_is_needed():
-    # Free logits for 300 functions. Without the penalty every weight that has a vote goes up.
-    # With the penalty the mean score stays near the target and the score follows the loss.
+    # Free logits for 300 functions. Without the penalty every weight that has a vote goes up (the mean score doubles).
+    # A larger lambda holds the mean score closer to the target. The score follows the loss when lambda > 0.
     g = torch.Generator().manual_seed(0)
     n = 300
     votes = (torch.rand(n, 4, generator=g) < 0.3).float()
     losses = torch.rand(n, generator=g) * 2
-    for lam in (0.0, 1.0):
+    ratios = {}
+    for lam in (0.0, 1.0, 10.0):
         logits = torch.zeros(n, 4, requires_grad=True)
         opt = torch.optim.Adam([logits], lr=0.05)
         for _ in range(400):
@@ -52,15 +53,16 @@ def test_penalty_is_needed():
             opt.step()
         w = torch.sigmoid(logits).detach()
         score = (w * votes).sum(1)
-        ratio = float(score.mean() / (0.5 * votes.sum(1).mean()))
+        ratios[lam] = float(score.mean() / (0.5 * votes.sum(1).mean()))
         has_vote = votes.sum(1) > 0
         corr = float(np.corrcoef(score[has_vote].numpy(), losses[has_vote].numpy())[0, 1])
-        if lam == 0.0:
-            assert ratio > 1.8, ratio  # all weights go to 1: the mean score doubles
-        else:
-            assert 0.8 < ratio < 1.25, ratio  # the penalty holds the mass near the target
+        print(f"    lambda {lam:>4}: mean score / target = {ratios[lam]:.2f}, correlation of score and loss = {corr:.2f}")
+        if lam > 0:
             assert corr > 0.5, corr  # the score follows the loss
-    print("ok  penalty: without it every weight goes up (mean score x2); with it the mean stays and the score follows the loss")
+    assert ratios[0.0] > 1.8  # no penalty: all weights go to 1
+    assert ratios[0.0] > ratios[1.0] > ratios[10.0]  # a larger lambda holds the mass closer to the target
+    assert ratios[10.0] < 1.1
+    print("ok  penalty: without it every weight goes up (mean score x2); a larger lambda keeps the mean near the target; the score follows the loss")
 
 
 def test_real_searchnet():

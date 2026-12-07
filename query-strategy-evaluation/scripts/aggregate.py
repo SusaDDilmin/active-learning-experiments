@@ -20,6 +20,7 @@ A strategy that is not in the results folder is skipped, so the same command wor
 import argparse
 import csv
 import json
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +36,7 @@ STRATEGIES = [
     ("badge", "BADGE", "#6a4ce2", "v", "-"),
     ("uherding", "Uncertainty Herding", "#ee7fac", "P", "-"),
     ("autoal", "AutoAL", "#008a17", "X", "-"),
-    ("autoal_equal", "AutoAL, untrained SearchNet", "#008a17", "x", (0, (2, 2))),  # control: every weight 0.5
+    ("autoal_equal", "AutoAL control", "#008a17", "x", (0, (2, 2))),  # control: untrained SearchNet, every weight 0.5
 ]
 INK = "#1f2328"
 GRID = "#e3e6ea"
@@ -151,7 +152,7 @@ def fig_curves(summary, path):
     leg = ax.legend(loc="upper left", fontsize=8.5, frameon=False, ncol=2)
     for t in leg.get_texts():
         t.set_color(INK)
-    fig.subplots_adjust(right=0.80)
+    fig.subplots_adjust(right=0.79)
     fig.savefig(path, facecolor="white")
     plt.close(fig)
 
@@ -176,7 +177,7 @@ def fig_share(summary, path):
     for xi, v in zip(x, vals):
         ax.text(xi, v + 1.0, f"{v:.1f}%", ha="center", va="bottom", fontsize=9, color=INK)
     ax.set_xticks(x)
-    ax.set_xticklabels(names, fontsize=9, color=INK)
+    ax.set_xticklabels([textwrap.fill(n, 11) for n in names], fontsize=9, color=INK)
     ax.set_ylabel("Vulnerable functions among the picks (%)", color=INK, fontsize=10)
     ax.set_ylim(0, max(vals) * 1.25)
     fig.tight_layout()
@@ -199,7 +200,7 @@ def fig_aulc(summary, path):
         jitter = np.linspace(-0.12, 0.12, len(s["aulc_per_seed"]))
         ax.scatter(i + jitter, s["aulc_per_seed"], s=38, color=colour, edgecolor="white", linewidth=0.8, zorder=3,
                    marker=marker)
-        names[-1] = name + "\nmean " + format(s["aulc"]["mean"], ".3f")
+        names[-1] = textwrap.fill(name, 11) + "\nmean " + format(s["aulc"]["mean"], ".3f")
     ax.set_xticks(range(len(names)))
     ax.set_xticklabels(names, fontsize=9, color=INK)
     ax.set_ylabel("AULC (mean PR-AUC over the rounds)", color=INK, fontsize=10)

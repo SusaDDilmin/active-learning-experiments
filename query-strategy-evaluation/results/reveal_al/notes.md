@@ -146,3 +146,44 @@ Selection time: 1.8 s per round (the similarity matrix and the greedy choice).
 - Only one setting was tried (sigma percentile 10, tau list above). This is not a final verdict on the method.
 - sigma was measured on random labelled sets when it was chosen (0.97 at 200 and 0.32 at 4,200 labelled). In the real run it was larger at the end (about 0.65), because the strategy picks different functions from random.
 
+---
+
+# Fourth run: AutoAL and the AutoAL control
+
+Run on 2026-12-07 on the department server (tmux `al_autoal`, started 06:52, `autoal` and `autoal_equal`, seeds 0, 1, 2; the server was reached again at 11:01 and the run had finished with no errors), code of commit `d5c7383`.
+`autoal` = AutoAL with our four candidates (Entropy, BALD, Core-Set, BADGE), FitNet, SearchNet (lr 1e-4, 50 epochs, lambda 10), votes of the top 10% on the pretend pool.
+`autoal_equal` = the control: the same, but SearchNet is not trained (every weight 0.5, an equal mix).
+Extra columns in the csv files: `autoal_w_<candidate>`, `autoal_v_<candidate>`, `autoal_sn_loss_start`, `autoal_sn_loss_end`, `autoal_overlap`, `autoal_fit_val_pr_auc`.
+
+| Strategy | AULC | PR-AUC at 4,200 | F1 | ROC-AUC | Vulnerable at the end | Vulnerable share of picks |
+|---|---|---|---|---|---|---|
+| Random | 0.236 ± 0.010 | 0.270 ± 0.008 | 0.335 | 0.767 | 347 | 7.1% |
+| Entropy | 0.268 ± 0.016 | 0.347 ± 0.025 | 0.367 | 0.766 | 721 | 16.5% |
+| Core-Set | 0.216 ± 0.011 | 0.279 ± 0.030 | 0.297 | 0.755 | 342 | 7.0% |
+| BALD | 0.285 ± 0.009 | 0.388 ± 0.011 | 0.365 | 0.783 | 719 | 16.4% |
+| BADGE | 0.262 ± 0.006 | 0.352 ± 0.008 | 0.364 | 0.786 | 623 | 14.0% |
+| Uncertainty Herding | 0.256 ± 0.012 | 0.320 ± 0.021 | 0.323 | 0.767 | 566 | 12.6% |
+| **AutoAL** | **0.294 ± 0.011** | 0.374 ± 0.040 | 0.376 | 0.780 | 724 | 16.5% |
+| AutoAL control (untrained SearchNet) | 0.277 ± 0.025 | 0.378 ± 0.049 | 0.385 | 0.773 | 701 | 16.0% |
+
+Per seed (0 / 1 / 2): AutoAL AULC 0.286 / 0.286 / 0.310, final PR-AUC 0.405 / 0.318 / 0.400. Control AULC 0.245 / 0.284 / 0.304, final PR-AUC 0.323 / 0.369 / 0.442.
+Time: selection about 32 s per round for AutoAL and 21 s for the control (BALD 0.4 s); training about 51 s per round (BALD 48 s). One run: about 29 minutes (BALD about 17).
+
+## What can be said
+
+- **AutoAL has the highest AULC of all strategies (0.294).** It is above BALD (0.285) in 2 of 3 seeds. The gap (0.009) is smaller than the spread over the seeds (0.011), so we cannot say that AutoAL beats BALD.
+- **Its final PR-AUC (0.374) is below BALD (0.388) and has the largest spread (seed 1: 0.318; seeds 0 and 2: about 0.40).** It is above Entropy (0.347), BADGE (0.352) and Uncertainty Herding (0.320).
+- **The control is about as good (AULC 0.277, final 0.378).** AutoAL is above the control in AULC in all 3 seeds, but by less than 0.01 in two of them, and the final PR-AUC is mixed (0.405 / 0.318 / 0.400 against 0.323 / 0.369 / 0.442). So we cannot show that the learning of SearchNet helps. The mix of the four candidates is about as good as its best candidate (BALD), not clearly better.
+- **SearchNet moved the weights very little.** The mean weights of the chosen functions stayed between 0.48 and 0.53 in every round (Entropy 0.51, BALD 0.50, Core-Set 0.49, BADGE 0.50). The SearchNet loss fell in 87% of the rounds, but only by a tiny amount (mean -0.113 at the start and at the end). The overlap of its top 10% with the 10% of highest FitNet loss was 0.02 to 0.08 (control 0.03 to 0.05): no better than the equal mix.
+- **The small differences still change the picks.** A function with more votes always wins. Among functions with the same number of votes, the small weight differences decide (the control chooses among them at random). In rounds 5 to 12, 77% of the AutoAL picks were voted for by Entropy (control 54%) and 13% by Core-Set (control 23%). So AutoAL leans a little towards Entropy and BALD and away from Core-Set, which fits our results that Core-Set does not help. (The tie-breaking explanation is our reading, not tested.)
+- **FitNet is a weak helper:** validation PR-AUC about 0.17 in rounds 0 to 4, 0.25 in rounds 5 to 12 and 0.29 in rounds 13 to 19. Its losses are noisy, which limits what SearchNet can learn.
+- **Cold start:** at round 2 (600 labelled) AutoAL has 0.167 (BALD 0.121, Entropy 0.136, Random 0.177).
+- **AutoAL picks 16.5% vulnerable functions,** the same as Entropy and BALD.
+- **Cost:** AutoAL needs about 1.7 times the time of BALD per run, and the selection is slow (about 32 s per round).
+
+## Limits
+
+- 3 seeds, one dataset, GPU noise 0.01 to 0.015 PR-AUC. The gaps between AutoAL, the control and BALD are inside the noise.
+- AutoAL is "AutoAL over our four strategies" with our own SearchNet design, not the 7 candidates and the released code of the paper.
+- lambda and the learning rate were set in a short test on seed 0 with diagnostics of SearchNet only (no test scores were used).
+

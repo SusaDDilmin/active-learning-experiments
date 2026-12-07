@@ -200,7 +200,12 @@ searchnet_batch_size = 32
 
 # lambda: the weight of the penalty that keeps the mean score of SearchNet near the mean score of the
 # equal mix (all weights 0.5). 0 = no penalty (all weights would go up).
-penalty_weight = 1.0
+# 10 = set by the short test of 2026-12-07 (scripts/autoal_check.py, seed 0, 200 and 1,200 labelled functions):
+# with lambda 1 the weights saturate when many candidates vote (mean score 25% to 90% above the target);
+# with 10 the mean score stays at the target. The learning rate 1e-4 and the 50 epochs were kept: higher
+# rates (1e-3, 3e-3) were unstable, 150 epochs gave no clear gain. SearchNet learned little in the test:
+# its weights stayed within about 0.05 of 0.5 and it ranked held-out functions no better than the equal mix.
+penalty_weight = 10.0
 
 # ---------------------------------------------------------------------------
 # [metrics] How the test scores are made

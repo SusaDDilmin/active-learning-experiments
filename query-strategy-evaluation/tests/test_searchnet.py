@@ -84,13 +84,14 @@ def test_real_searchnet():
     votes = np.ones((100, 4), dtype=np.float32)
     losses = np.where(labels[idx] == 1, 2.0, 0.2)
     t0 = time.time()
-    info = net.fit(idx, votes, losses, epochs=30, learning_rate=1e-4, batch_size=32, penalty_weight=1.0)
+    info = net.fit(idx, votes, losses, epochs=30, learning_rate=1e-4, batch_size=32, penalty_weight=10.0)  # lambda 1 is too small here: all weights go to 1
     seconds = time.time() - t0
     w = net.predict_weights(idx)
     assert ((w > 0) & (w < 1)).all()
     pos, neg = w[labels[idx] == 1].mean(), w[labels[idx] == 0].mean()
     print(f"    SearchNet: loss {info['loss_start']:.3f} -> {info['loss_end']:.3f}; mean weight vulnerable {pos:.3f}, clean {neg:.3f}; {seconds:.0f} s for 30 epochs on 100 functions")
     assert info["loss_end"] < info["loss_start"]
+    print(f"    mean score / target at the end: {(w * votes).sum(1).mean() / (0.5 * votes.sum(1).mean()):.2f}")
     assert pos > neg + 0.05, (pos, neg)
     print("ok  real SearchNet: starts at weight 0.5, the loss falls, vulnerable functions get higher weights")
 

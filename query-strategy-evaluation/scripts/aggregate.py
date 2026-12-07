@@ -35,6 +35,7 @@ STRATEGIES = [
     ("badge", "BADGE", "#6a4ce2", "v", "-"),
     ("uherding", "Uncertainty Herding", "#ee7fac", "P", "-"),
     ("autoal", "AutoAL", "#008a17", "X", "-"),
+    ("autoal_equal", "AutoAL, untrained SearchNet", "#008a17", "x", (0, (2, 2))),  # control: every weight 0.5
 ]
 INK = "#1f2328"
 GRID = "#e3e6ea"

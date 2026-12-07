@@ -57,18 +57,18 @@ def pretend_part(cfg, dataset, model, labelled, val, seed, tag):
     return h2, losses, votes, info
 
 
-def evaluate(model, idx_train, idx_held, votes, losses, pos_train, pos_held, lam, epochs, cfg, seed):
+def evaluate(model, idx_train, idx_held, votes, losses, pos_train, pos_held, lam, epochs, lr, cfg, seed):
     a = cfg.autoal
     net = model.make_weight_net(len(CANDIDATES), seed)
     t0 = time.time()
-    info = net.fit(idx_train, votes[pos_train], losses[pos_train], epochs, a.searchnet_learning_rate,
+    info = net.fit(idx_train, votes[pos_train], losses[pos_train], epochs, lr,
                    a.searchnet_batch_size, lam)
     seconds = time.time() - t0
     w = net.predict_weights(idx_held)
     return info, seconds, w
 
 
-def report_row(label, w, votes_h, losses_h, info=None, seconds=None):
+def report_row(label, w, votes_h, losses_h, info=None, seconds=None):  # label up to 26 characters
     score = (w * votes_h).sum(1)
     target = 0.5 * votes_h.sum(1).mean()
     ratio = score.mean() / target if target > 0 else float("nan")
@@ -78,7 +78,7 @@ def report_row(label, w, votes_h, losses_h, info=None, seconds=None):
     overlap = len(by_loss & by_score) / k
     loss_txt = f"{info['loss_start']:.3f} -> {info['loss_end']:.3f}" if info else "-"
     sec_txt = f"{seconds:.0f}" if seconds is not None else "-"
-    print(f"{label:<22}{ratio:>7.2f}{w.mean():>8.3f}{spearman(score, losses_h):>10.3f}{overlap:>9.2f}  {loss_txt:<18}{sec_txt:>5}")
+    print(f"{label:<26}{ratio:>7.2f}{w.mean():>8.3f}{spearman(score, losses_h):>10.3f}{overlap:>9.2f}  {loss_txt:<18}{sec_txt:>5}")
     return w
 
 
@@ -86,6 +86,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, required=True)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--learning-rates", nargs="+", type=float, default=[1e-4, 1e-3])
+    ap.add_argument("--epochs", nargs="+", type=int, default=[50, 100])
+    ap.add_argument("--lambdas", nargs="+", type=float, default=[3.0, 10.0])
     args = ap.parse_args()
     cfg = load_config(args.config)
     dataset = get_dataset_class(cfg.run.dataset)(cfg, ROOT)
@@ -109,12 +112,13 @@ def main():
         pos_held, pos_train = np.sort(order[:n_held]), np.sort(order[n_held:])
         idx_train, idx_held = h2[pos_train], h2[pos_held]
         print(f"train part {len(pos_train)}, held-out part {len(pos_held)}")
-        print(f"{'setting':<22}{'ratio':>7}{'mean_w':>8}{'spearman':>10}{'overlap':>9}  {'SearchNet loss':<18}{'sec':>5}")
+        print(f"{'setting':<26}{'ratio':>7}{'mean_w':>8}{'spearman':>10}{'overlap':>9}  {'SearchNet loss':<18}{'sec':>5}")
         report_row("equal mix (baseline)", np.full((len(pos_held), len(CANDIDATES)), 0.5), votes[pos_held], losses[pos_held])
-        for epochs in (50, 100):
-            for lam in (1.0, 3.0, 10.0, 30.0):
-                info, seconds, w = evaluate(model, idx_train, idx_held, votes, losses, pos_train, pos_held, lam, epochs, cfg, args.seed)
-                report_row(f"lambda {lam:>4}, {epochs} ep", w, votes[pos_held], losses[pos_held], info, seconds)
+        for lr in args.learning_rates:
+            for epochs in args.epochs:
+                for lam in args.lambdas:
+                    info, seconds, w = evaluate(model, idx_train, idx_held, votes, losses, pos_train, pos_held, lam, epochs, lr, cfg, args.seed)
+                    report_row(f"lr {lr:g} lam {lam:g} ep {epochs}", w, votes[pos_held], losses[pos_held], info, seconds)
 
 
 if __name__ == "__main__":

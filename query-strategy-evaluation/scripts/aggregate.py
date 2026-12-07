@@ -9,6 +9,7 @@ and writes
     fig_pr_auc_curves.png         PR-AUC against the number of labelled functions (mean, band = lowest to highest seed)
     fig_vulnerable_share.png      share of vulnerable functions among the functions the strategy chose
     fig_aulc_per_seed.png         AULC of every seed (dots) and the mean (bar)
+    Every figure is also saved as a PDF (vector) with the same name, for the LaTeX report.
 
 Summary numbers
     AULC               = mean of the PR-AUC values of all rounds (round 0 to the last round), one value per seed.
@@ -24,6 +25,8 @@ import textwrap
 from pathlib import Path
 
 import numpy as np
+import matplotlib
+matplotlib.rcParams["pdf.fonttype"] = 42  # real fonts in the PDF figures
 
 # Fixed order, name and colour of every strategy (the colour follows the strategy, never its rank).
 # Colours: the validated categorical palette of the dataviz skill (checked for colour-blind separation);
@@ -154,6 +157,7 @@ def fig_curves(summary, path):
         t.set_color(INK)
     fig.subplots_adjust(right=0.79)
     fig.savefig(path, facecolor="white")
+    fig.savefig(Path(path).with_suffix(".pdf"), facecolor="white")  # vector copy for the LaTeX report
     plt.close(fig)
 
 
@@ -182,6 +186,7 @@ def fig_share(summary, path):
     ax.set_ylim(0, max(vals) * 1.25)
     fig.tight_layout()
     fig.savefig(path, facecolor="white")
+    fig.savefig(Path(path).with_suffix(".pdf"), facecolor="white")  # vector copy for the LaTeX report
     plt.close(fig)
 
 
@@ -209,6 +214,7 @@ def fig_aulc(summary, path):
     ax.set_ylim(lo - 0.02, hi + 0.03)
     fig.tight_layout()
     fig.savefig(path, facecolor="white")
+    fig.savefig(Path(path).with_suffix(".pdf"), facecolor="white")  # vector copy for the LaTeX report
     plt.close(fig)
 
 

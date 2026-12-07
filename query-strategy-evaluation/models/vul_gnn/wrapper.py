@@ -9,6 +9,7 @@ import torch.nn.functional as F
 from common.interfaces import ModelWrapper
 from common.metrics import pr_auc
 from models.vul_gnn.net import VulGNNNet
+from models.vul_gnn.searchnet import VulGNNSearchNet
 
 
 class VulGNN(ModelWrapper):
@@ -25,6 +26,14 @@ class VulGNN(ModelWrapper):
         self.generator = torch.Generator().manual_seed(seed)  # for the order of the training batches
         m = self.cfg.model
         self.net = VulGNNNet(m.hidden, m.layers, m.type_embedding, m.dropout).to(self.device)
+
+    def new_instance(self):
+        """A second, untrained model of the same kind (AutoAL uses it as FitNet)."""
+        return VulGNN(self.ds, self.cfg)
+
+    def make_weight_net(self, n_outputs, seed):
+        """SearchNet of AutoAL: a graph network with one weight per candidate strategy for each function."""
+        return VulGNNSearchNet(self, n_outputs, seed)
 
     def train(self, train_idx, val_idx):
         t = self.cfg.training

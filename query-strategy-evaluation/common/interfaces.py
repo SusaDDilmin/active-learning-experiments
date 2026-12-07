@@ -56,6 +56,16 @@ class ModelWrapper:
         """The function vector of each function. numpy array, shape (len(idx), size)."""
         raise NotImplementedError
 
+    def new_instance(self):
+        """A second, untrained model of the same kind on the same dataset (AutoAL uses it as FitNet)."""
+        raise NotImplementedError
+
+    def make_weight_net(self, n_outputs, seed):
+        """SearchNet of AutoAL. Returns an object with
+        fit(idx, votes, losses, epochs, learning_rate, batch_size, penalty_weight) -> {"loss_start", "loss_end"}
+        and predict_weights(idx) -> numpy (len(idx), n_outputs) with numbers between 0 and 1."""
+        raise NotImplementedError
+
     def predict_proba_mc(self, idx, n_samples):
         """Probabilities with dropout switched on (MC Dropout), for BALD.
         numpy array, shape (n_samples, len(idx))."""

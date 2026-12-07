@@ -21,7 +21,7 @@ dataset = "reveal"
 model = "vul_gnn"
 
 # Query strategies to run. Each one is run for every seed.
-# Allowed now: "random", "entropy", "margin", "core_set", "bald", "badge", "uherding"
+# Allowed now: "random", "entropy", "margin", "core_set", "bald", "badge", "uherding", "autoal", "autoal_equal"
 # (For a binary label, "entropy" and "margin" pick the same functions. We keep both as a check.)
 strategies = ["random", "entropy", "margin"]
 
@@ -180,6 +180,27 @@ normalise = false
 #      about 0.97 at 200 labelled functions and 0.32 at 4,200).
 # A larger number gives a wider kernel (more diversity, sigma shrinks slower).
 sigma_percentile = 10
+
+# ---------------------------------------------------------------------------
+# [autoal] Settings for the AutoAL strategy ("autoal"; "autoal_equal" is the control with an untrained SearchNet)
+# ---------------------------------------------------------------------------
+[autoal]
+# The candidates are fixed in the code: Entropy, BALD, Core-Set and BADGE (decided 2026-12-07).
+# Share of the pretend pool (the second half of the labelled set) that each candidate picks (its votes).
+# 0.10 = the top 10%: 10 of 100 functions in round 0. Decided 2026-12-07 (1.4% of 100 would be 1 function).
+# On the real pool each candidate picks its top query_size functions.
+pretend_vote_fraction = 0.10
+
+# SearchNet training in every round (it starts again from scratch every round). Decided 2026-12-07:
+# Adam-type optimiser (AdamW), learning rate 1e-4, 50 epochs over the pretend pool.
+# The epochs and the penalty weight below were checked in a short test (see plan.md, item 7).
+searchnet_epochs = 50
+searchnet_learning_rate = 1e-4
+searchnet_batch_size = 32
+
+# lambda: the weight of the penalty that keeps the mean score of SearchNet near the mean score of the
+# equal mix (all weights 0.5). 0 = no penalty (all weights would go up).
+penalty_weight = 1.0
 
 # ---------------------------------------------------------------------------
 # [metrics] How the test scores are made

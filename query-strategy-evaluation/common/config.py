@@ -67,6 +67,14 @@ def check_config(cfg):
             raise ValueError("[uherding] normalise must be true or false")
         if not 0 <= uh.sigma_percentile <= 100:
             raise ValueError("[uherding] sigma_percentile must be between 0 and 100")
+    if "autoal" in cfg.raw:
+        au = cfg.autoal
+        if not 0 < au.pretend_vote_fraction <= 1:
+            raise ValueError("[autoal] pretend_vote_fraction must be above 0 and at most 1")
+        if au.searchnet_epochs < 1 or au.searchnet_batch_size < 1:
+            raise ValueError("[autoal] searchnet_epochs and searchnet_batch_size must be at least 1")
+        if au.searchnet_learning_rate <= 0 or au.penalty_weight < 0:
+            raise ValueError("[autoal] searchnet_learning_rate must be above 0 and penalty_weight at least 0")
     if not cfg.run.seeds:
         raise ValueError("[run] seeds must not be empty")
     if not cfg.run.strategies:
